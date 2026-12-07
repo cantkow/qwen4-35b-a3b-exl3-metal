@@ -144,6 +144,9 @@ Examples:
 # Cyber-specialized DFlash2 drafter
 DRAFTER=blackfrost python3 -m mac up
 
+# Full native 1M context (1,048,576 tokens) with vision on 96 GB+ Macs (~24.3 GiB KV/stream)
+CONTEXT=1048576 PARALLEL=1 PROMPT_CACHE_GIB=16 python3 -m mac up
+
 # Built-in lossless BF16 MTP head (zero extra download)
 DRAFTER=mtp python3 -m mac up
 
