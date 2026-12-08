@@ -2,12 +2,12 @@
 # an upper-case environment variable overrides both (e.g. DRAFTER=blackfrost CONTEXT=262144 python3 -m mac up).
 
 [model]
-# EXL3 4.00 bpw (mul1 codebook, 250x2048 Hessian calibration) quantization of official Qwen/Qwen4-35B-A3B
-# (40 layers: 30 Gated DeltaNet + 10 Qwen Sparse Attention, 256 EXL3 4bpw mul1 routed experts top-8, verbatim
-# lossless BF16 backbone/attention/shared experts/HC/head/vision/MTP, 128-shard FP8 PLE n-gram table;
-# 41.91 GiB on disk; 7.4741 vs 7.4817 BF16 WikiText-2 PPL).
-repo = "BobClawblaw/Qwen4-35B-A3B-EXL3-4bpw"
-revision = "d9a86ee1ee4b5b68e387cb55048933f4c28cf7e7"
+# EXL3 4.00 bpw v2 (Empirical Bayes shrunk-Hessian mul1 codebook + L24..L39 BF16 Sponge Healing + verbatim BF16 PLE)
+# quantization of official Qwen/Qwen4-35B-A3B (40 layers: 30 Gated DeltaNet + 10 Qwen Sparse Attention, 256 EXL3 4bpw
+# mul1 routed experts top-8, BF16 backbone/attention/shared experts/HC/head/vision/MTP, verbatim BF16 PLE n-gram table;
+# 61.03 GiB on disk, 19.47 GiB GPU VRAM; 4-benchmark held-out AvgKL 0.02933 (-11.2% vs v1), AvgTop1 95.04%, dPPL -0.0589).
+repo = "BobClawblaw/Qwen4-35B-A3B-EXL3-4bpw-v2"
+revision = "b68f8845758579e8f2e65ac4427f5977be2ba072"
 served_name = "Qwen4-35B-A3B-EXL3-4bpw"
 model_dir = ""                   # optional pre-staged checkpoint directory; empty downloads the pinned HF snapshot
 
@@ -33,7 +33,7 @@ drafter_dir = ""                 # optional pre-staged drafter directory; empty 
 # Native Apple Silicon Metal 4 NAX Qwen4-35B-A3B EXL3 + OTF Q8 DFlash2 + Vision branch on BobClawblaw/TensorFold.
 tensorfold_repo = "https://github.com/BobClawblaw/TensorFold.git"
 tensorfold_branch = "feat/qwen4-metal4-unified"
-tensorfold_sha = "cf51e8072cd565393696bd37734f69f5ffedd6bc"
+tensorfold_sha = "1f970698149994313200dbb40c17024ba1d6188f"
 tensorfold_src = ""              # optional local TensorFold checkout; `build` adds a detached worktree under tf_cache
 zig = "~/.local/zig-0.17.0/zig"  # Zig 0.17.0 (.zig-version in the checkout); falls back to `zig` on PATH
 binary = ""                      # optional prebuilt tensorfold-native to serve with instead of the pinned build

@@ -1,96 +1,83 @@
-# Qwen4-35B-A3B EXL3 4bpw (`mul1`) + DFlash2 / MTP + Vision on Apple Silicon (Metal 4 NAX)
+# Qwen4-35B-A3B EXL3 4bpw v2 (`mul1`) + DFlash2 / MTP + Vision on Apple Silicon (Metal 4 NAX)
 
-Native Apple Silicon Metal 4 NAX serving recipe for official **[Qwen/Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B)** quantized to **EXL3 4.00 bpw (`mul1` codebook)** ([BobClawblaw/Qwen4-35B-A3B-EXL3-4bpw](https://huggingface.co/BobClawblaw/Qwen4-35B-A3B-EXL3-4bpw) @ `d9a86ee1ee4b`) running in **TensorFold** (`BobClawblaw/TensorFold` branch `feat/qwen4-metal4-unified` @ `cf51e8072c`) on macOS arm64 (64 GB+ unified memory recommended).
+Native Apple Silicon Metal 4 NAX serving recipe for official **[Qwen/Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B)** quantized to **EXL3 4.00 bpw v2 (`mul1` codebook, Empirical Bayes shrunk-Hessian calibration + L24..L39 BF16 Sponge Healing + verbatim BF16 PLE)** ([BobClawblaw/Qwen4-35B-A3B-EXL3-4bpw-v2](https://huggingface.co/BobClawblaw/Qwen4-35B-A3B-EXL3-4bpw-v2) @ `b68f88457585`) running in **TensorFold** (`BobClawblaw/TensorFold` branch `feat/qwen4-metal4-unified` @ `1f97069814`) on macOS arm64 (64 GB+ unified memory recommended).
 
-- **6 / 6 `recipe-harness` gate PASS on Apple M5 Ultra:** **10/10** logic (thinking off, **105.6 tok/s**, peak **158.0**), **10/10** logic (thinking on, **116.3 tok/s**, peak **211.9**), **6/6** vision (**83.3 tok/s**), **18/18** structured (`12/12` drafted == plain, bad regex -> HTTP 400), **5/5** tools, and **4/4 exact** speculative parity (**188.2** vs **113.8 tok/s**, **1.65x**, peak **251.7 tok/s**).
-- **Same cross-platform Hessian-calibrated EXL3 checkpoint as CUDA:** EXL3 safetensors (`trellis`, `suh`, `svh`, `mul1`) run zero-copy on Metal 4 NAX with verbatim lossless BF16 backbone, attention, GDN, shared experts, vision tower, `lm_head`, and built-in MTP weights.
-- **Essentially lossless vs BF16:** WikiText-2 perplexity **`7.4741`** vs **`7.4817`** BF16 (**`-0.10%`**), **0.0393** mean KL (`0.00028` median KL on high-confidence tokens), **92.18%** exact greedy top-1 agreement across 204,800 tokens.
-- **Full `262,144` BF16 KV context + `--vision` + OTF Q8 DFlash2 + `--instruct-sampling card`** out of the box (`--parallel 2` default), with one-line switches for `DRAFTER=blackfrost` (cyber DFlash2), `DRAFTER=mtp` (built-in lossless BF16 MTP, zero extra download), or `DRAFTER=none`.
+- **6 / 6 `recipe-harness` gate PASS on Apple M5 Ultra:** **10/10** logic (thinking off, **125.2 tok/s**, peak **176.1**), **10/10** logic (thinking on, **135.7 tok/s**, peak **181.8**), **6/6** vision (**76.0 tok/s**), **18/18** structured (`12/12` drafted == plain, bad regex -> HTTP 400), **5/5** tools, and **4/4 exact** speculative parity (**216.7** vs **116.2 tok/s**, **1.86x**, peak **279.0 tok/s** on structured).
+- **Faster prefill and faster decode with zero extra GPU VRAM:** Bit-exact Metal `r16` BF16/GDN kernels + `HeadRows.none` + last-only prefill GDN state writes + EXL3 `m16` NAX buckets (`1f97069814`) lift 2,048-token prefill from **630.7 -> 791.7 tok/s** (**+25.5%**), plain decode **113.8 -> 116.2 tok/s** (**+2.1%**), and DFlash2 drafted decode **188.2 -> 216.7 tok/s** (**+15.1%**), at the exact same **19.47 GiB** GPU weight footprint.
+- **v2 quality upgrade at identical 4.00 bpw NAX speed:** Fixing rank-deficient per-expert `H_down` calibration with Empirical Bayes shrinkage (+1.74 dB 40-layer `down_proj` SQNR, `20.87 -> 22.61 dB`), adding late-layer (`L24..L39`) BF16 Sponge Healing (with `L00..L23`, all routers, and `lm_head` untouched verbatim BF16), and keeping host-mmap'd PLE verbatim BF16 (0 extra GPU VRAM) cuts 4-benchmark held-out KL vs stock BF16 by **-11.2%** (`0.03302 -> 0.02933`), WikiText-2 KL by **-18.4%**, and GSM8K KL by **-22.5%** (`0.01367`, beating shipped 8bpw `0.01566`), with lower held-out perplexity than raw BF16 (`dPPL = -0.0589`).
+- **Full `262,144` BF16 KV context + `--vision` + OTF Q8 DFlash2 + built-in BF16 MTP + `--instruct-sampling card`** out of the box (`--parallel 2` default), with one-line switches for `DRAFTER=blackfrost` (cyber DFlash2), `DRAFTER=mtp` (built-in lossless BF16 MTP, zero extra download), or `DRAFTER=none`.
 - **Automatic native libraries:** `python3 -m mac build` builds `tensorfold-native` (`ReleaseFast`) plus pinned `libtfgrammar.dylib` (`xgrammar v0.2.8` for JSON Schema / regex / tool calling), `libturbojpeg.0.dylib` (`libjpeg-turbo 3.1.4.1`), and `libwebpdecoder.3.dylib` (`libwebp v1.6.0`) directly into `../lib`.
 
-**Live `recipe-harness` dashboard:** [Run `20261207-150929-logic`](https://bobclawblaw.github.io/recipe-harness/target/qwen4-35b-a3b-exl3-m5/20261207-150929-logic/) | [10-Question Logic Gate](https://bobclawblaw.github.io/recipe-harness/logic/qwen4-35b-a3b-exl3-m5/)
+**Live `recipe-harness` dashboard:** [Run `20261208-083844-logic`](https://bobclawblaw.github.io/recipe-harness/target/qwen4-35b-a3b-exl3-m5/20261208-083844-logic/) | [10-Question Logic Gate](https://bobclawblaw.github.io/recipe-harness/logic/qwen4-35b-a3b-exl3-m5/) | [Ledger Markdown](https://github.com/BobClawblaw/recipe-harness/blob/main/stats/qwen4-35b-a3b-exl3-m5.md)
 
 ---
 
 ## Quality vs Original BF16 Weights
 
-### 1. Direct Token-by-Token WikiText-2 Test Comparison (`100 x 2048 = 204,800` tokens)
+### 1. 4-Benchmark Held-Out Exact-Logit Eval (`6,144` Tokens, FP64 KL vs Raw BF16)
 
-Evaluated with ExLlamaV3 `eval/model_diff.py` (exact full-vocab logits, applying TensorFold's scalar FP8 PLE `weight_scale = 0.00512695`) directly against `Qwen/Qwen4-35B-A3B@849378c8db0d` BF16:
+Evaluated natively on Metal (`tf-qwen4-eval`, exact full-vocab `248,320`-way FP64 KL) across 4 disjoint held-out benchmarks (`multi_2048`, `wiki_2048`, `code_1024`, `gsm8k_1024`; zero 16-gram overlap with calibration/healing corpora):
 
-| Metric | Original BF16 (`105.87 GiB`) | EXL3 4bpw + FP8 PLE (`41.91 GiB`) | Delta |
-| --- | ---: | ---: | ---: |
-| **WikiText-2 Perplexity** | **7.4817** | **7.4741** | **-0.0076 (-0.10%)** |
-| **Ground-Truth in Top-1** | 56.50% | **56.52%** | **+0.02 pp** |
-| **Ground-Truth in Top-5** | 79.50% | **79.50%** | **0.00 pp** |
-| **Greedy Top-1 Agreement** | - | **92.18%** exact match | - |
-| **Mean KL `KL(EXL3 \|\| BF16)`** | - | **0.0393** (median **0.0128**, p90 **0.0849**) | - |
-| **Mean KL `KL(BF16 \|\| EXL3)`** | - | **0.0393** | - |
+| Checkpoint | GPU Weights | Disk Size | AvgKL | AvgTop1 | multi_2048 | wiki_2048 | code_1024 | gsm8k_1024 | dPPL vs BF16 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **EXL3 4bpw v2 healed + BF16 PLE (this recipe)** | **19.47 GiB** | 61.03 GiB | **0.02933** | **95.04%** | **0.04579** | **0.03879** | 0.01909 | **0.01367** | **-0.0589** |
+| EXL3 4bpw v2 shrunk + BF16 PLE (pre-heal) | 19.47 GiB | 61.03 GiB | 0.02956 | 95.07% | 0.04787 | 0.03936 | 0.01909 | 0.01191 | -0.0149 |
+| EXL3 4bpw v1 + BF16 PLE | 19.47 GiB | 60.5 GiB | 0.03133 | 95.25% | 0.04798 | 0.04401 | 0.01725 | 0.01607 | +0.0184 |
+| EXL3 4bpw v1 + FP8 PLE ([v1 HF repo](https://huggingface.co/BobClawblaw/Qwen4-35B-A3B-EXL3-4bpw)) | 19.47 GiB | 41.91 GiB | 0.03302 | 94.67% | 0.05042 | 0.04755 | 0.01645 | 0.01764 | +0.0037 |
+| EXL3 8bpw + FP8 PLE ([8bpw recipe](https://github.com/BobClawblaw/qwen4-35b-a3b-exl3-8bpw-metal)) | 34.47 GiB | 56.95 GiB | 0.01772 | 96.13% | 0.02677 | 0.01950 | 0.00897 | 0.01566 | +0.0078 |
 
-#### KL Divergence by BF16 Reference Confidence
+### 2. What Changed in v2 (`Qwen4-35B-A3B-EXL3-4bpw-v2`)
 
-| BF16 Top-Token Prob | Share of Tokens | Mean KL | Median KL |
-| --- | ---: | ---: | ---: |
-| `[0.95, 1.00]` (confident) | 25.9% | **0.00385** | **0.00028** |
-| `[0.75, 0.95)` | 15.2% | 0.03054 | 0.00826 |
-| `[0.50, 0.75)` | 19.2% | 0.04906 | 0.01729 |
-| `[0.25, 0.50)` | 25.9% | 0.05836 | 0.02606 |
-| `[0.00, 0.25)` (uncertain) | 13.8% | 0.06609 | 0.03501 |
-
-### 2. Layer-by-Layer Calibration Fidelity (`250 x 2048` Hessian Calibration)
-
-All 40 transformer layers (`30,720` routed expert matrices) quantized with EXL3 `mul1` 4.00 bpw, leaving all `1,258` non-routed-expert tensors verbatim BF16/F32:
-
-- **Layer cosine similarity vs BF16:** mean **0.999834** (`cos_err = 0.000166`, range `0.000035-0.000305`)
-- **Layer SQNR:** mean **50.35 dB** (range `42.25-75.60 dB`)
-- **Layer relative Frobenius error (`rfn`):** mean **1.22%** (`0.0044-0.0297`)
-- **Per-expert `proxy_err` (`30,720` matrices):** mean **0.00245** (`0.00024-0.00434`)
+1. **Empirical Bayes shrunk-Hessian calibration (`H_down` + `H_gu`):** `calib.zig` previously left per-expert `H_down` unshrunk (`K=512`, leaving up to 60/256 experts/layer rank-deficient). Trace-matched Empirical Bayes shrinkage (`lam_mean=0.70, lam_eye=0.20` on `H_down`; `lam_gu_eye=0.10` on `H_gu`) lifted 40-layer `down_proj` SQNR by **+1.74 dB** (`20.87 -> 22.61 dB`) and `gate_up_proj` SQNR by **+0.29 dB** (`22.18 -> 22.47 dB`) at identical 4.00 bpw `mul1` NAX speed.
+2. **Chaos-free late-layer (`L24..L39`) BF16 Sponge Healing:** Trains only the untouched BF16 backbone tensors in `L24..L39` (`shared_expert`, `hyper_connection`, `out_proj`/`o_proj`, norms = `324.32M` params) against the BF16 teacher Top-64 distribution with a proximal L2 anchor (`2e-2`), keeping `L00..L23`, all MoE routers, and `lm_head` frozen verbatim BF16 (preserving DFlash2 speculative speed and avoiding early-layer router-flip amplification).
+3. **Verbatim host-mmap'd BF16 PLE + embedded verbatim BF16 MTP:** Keeps all 11 PLE shards verbatim BF16 (`0 GiB` extra GPU VRAM, streamed from host mmap) and bundles the full verbatim BF16 MTP experts (`mtp.layers.0.mlp.experts.*`) so both `DRAFTER=radixark` and `DRAFTER=mtp` work out of the box.
 
 ---
 
-## Verified `recipe-harness` Gate (`20261207-150929-logic`, Metal 4 NAX + `--vision` + NAX Q6/Q8 RadixArk DFlash2)
+## Verified `recipe-harness` Gate (`20261208-083844-logic`, Metal 4 NAX + `--vision` + NAX Q6/Q8 RadixArk DFlash2)
 
-Served on 1x Apple M5 Ultra (macOS arm64, unified memory), `engine_commit = cf51e8072c`, `drafter = radixark` (`RadixArk/Qwen4-35B-A3B-Dflash2@cb9d9b218715`), `context = 65536`, `--vision`:
+Served on 1x Apple M5 Ultra (macOS arm64, unified memory), `drafter = radixark` (`RadixArk/Qwen4-35B-A3B-Dflash2@cb9d9b218715`), `context = 65536`, `--vision` (bit-exact SHAs re-verified on committed `1f97069814`, which adds `791.7 tok/s` uncontended 2K prefill):
 
 ### 10-Question Logic Gate (`10/10` Off + `10/10` On)
 
-- **Thinking Off** (`max_tokens=4096`): **10/10 (100.0%)** | **105.6 tok/s** (peak **158.0**) | 4,558 tokens | 43.1 s total | 0 cut
-- **Thinking On** (`max_tokens=50176`): **10/10 (100.0%) - PASS** | **116.3 tok/s** (peak **211.9**) | 5,764 tokens | 7,569 reasoning chars | 49.5 s total | 0 cut | 0 `<think>` leaks
+- **Thinking Off** (`max_tokens=4096`): **10/10 (100.0%)** | **125.2 tok/s** (peak **176.1**) | 5,304 tokens | 42.4 s total | 0 cut
+- **Thinking On** (`max_tokens=50176`): **10/10 (100.0%) - PASS** | **135.7 tok/s** (peak **181.8**) | 6,046 tokens | 6,541 reasoning chars | 44.5 s total | 0 cut | 0 `<think>` leaks
 
 | # | Question | Dimension | Want | Thinking Off | Thinking On | Trace |
 |---:|---|---|---:|---|---|---|
-| 1 | `river-capacity` | Premise faithfulness | `3` | **PASS** (`3`, 85.7 tok/s, 3.20s) | **PASS** (`3`, 87.7 tok/s, 8.60s, 1,744c) | [Trace](https://bobclawblaw.github.io/recipe-harness/logic/qwen4-35b-a3b-exl3-m5/river-capacity/) |
-| 2 | `syllogism` | Formal syllogistic logic | `C` | **PASS** (`C`, 103.0 tok/s, 3.49s) | **PASS** (`C`, 95.7 tok/s, 4.43s, 519c) | [Trace](https://bobclawblaw.github.io/recipe-harness/logic/qwen4-35b-a3b-exl3-m5/syllogism/) |
-| 3 | `knights-knaves` | Self-referential deduction | `Bob` | **PASS** (`Bob`, 83.1 tok/s, 4.69s) | **PASS** (`Bob`, 123.5 tok/s, 4.92s, 956c) | [Trace](https://bobclawblaw.github.io/recipe-harness/logic/qwen4-35b-a3b-exl3-m5/knights-knaves/) |
-| 4 | `scheduling-csp` | Constraint satisfaction | `Delta` | **PASS** (`Delta`, 119.2 tok/s, 2.67s) | **PASS** (`Delta`, 81.8 tok/s, 7.21s, 604c) | [Trace](https://bobclawblaw.github.io/recipe-harness/logic/qwen4-35b-a3b-exl3-m5/scheduling-csp/) |
-| 5 | `bayes-base-rate` | Base-rate Bayes | `25` | **PASS** (`25`, 101.4 tok/s, 4.90s) | **PASS** (`25`, 159.1 tok/s, 2.28s, 115c) | [Trace](https://bobclawblaw.github.io/recipe-harness/logic/qwen4-35b-a3b-exl3-m5/bayes-base-rate/) |
-| 6 | `state-tracking` | Sequential mutation | `23` | **PASS** (`23`, 141.7 tok/s, 2.32s) | **PASS** (`23`, 211.9 tok/s, 2.43s, 478c) | [Trace](https://bobclawblaw.github.io/recipe-harness/logic/qwen4-35b-a3b-exl3-m5/state-tracking/) |
-| 7 | `code-trace` | Control-flow simulation | `68` | **PASS** (`68`, 134.2 tok/s, 2.85s) | **PASS** (`68`, 175.5 tok/s, 3.67s, 494c) | [Trace](https://bobclawblaw.github.io/recipe-harness/logic/qwen4-35b-a3b-exl3-m5/code-trace/) |
-| 8 | `adversarial-pigeonhole` | Worst-case combinatorics | `21` | **PASS** (`21`, 76.9 tok/s, 11.27s) | **PASS** (`21`, 93.6 tok/s, 8.06s, 1,426c) | [Trace](https://bobclawblaw.github.io/recipe-harness/logic/qwen4-35b-a3b-exl3-m5/adversarial-pigeonhole/) |
-| 9 | `modular-crt` | Modular arithmetic (CRT) | `58` | **PASS** (`58`, 158.0 tok/s, 5.72s) | **PASS** (`58`, 180.5 tok/s, 4.74s, 615c) | [Trace](https://bobclawblaw.github.io/recipe-harness/logic/qwen4-35b-a3b-exl3-m5/modular-crt/) |
-| 10 | `dedup-invariant` | Ratio invariant | `100` | **PASS** (`100`, 116.8 tok/s, 2.05s) | **PASS** (`100`, 80.2 tok/s, 3.20s, 618c) | [Trace](https://bobclawblaw.github.io/recipe-harness/logic/qwen4-35b-a3b-exl3-m5/dedup-invariant/) |
+| 1 | `river-capacity` | Premise faithfulness | `3` | **PASS** (`3`, 147.0 tok/s, 4.13s) | **PASS** (`3`, 101.0 tok/s, 4.85s, 699c) | [Trace](https://bobclawblaw.github.io/recipe-harness/logic/qwen4-35b-a3b-exl3-m5/river-capacity/) |
+| 2 | `syllogism` | Formal syllogistic logic | `C` | **PASS** (`C`, 155.6 tok/s, 3.78s) | **PASS** (`C`, 115.3 tok/s, 4.22s, 523c) | [Trace](https://bobclawblaw.github.io/recipe-harness/logic/qwen4-35b-a3b-exl3-m5/syllogism/) |
+| 3 | `knights-knaves` | Self-referential deduction | `Bob` | **PASS** (`Bob`, 118.6 tok/s, 2.94s) | **PASS** (`Bob`, 116.6 tok/s, 6.79s, 1,277c) | [Trace](https://bobclawblaw.github.io/recipe-harness/logic/qwen4-35b-a3b-exl3-m5/knights-knaves/) |
+| 4 | `scheduling-csp` | Constraint satisfaction | `Delta` | **PASS** (`Delta`, 96.6 tok/s, 3.90s) | **PASS** (`Delta`, 157.2 tok/s, 3.27s, 564c) | [Trace](https://bobclawblaw.github.io/recipe-harness/logic/qwen4-35b-a3b-exl3-m5/scheduling-csp/) |
+| 5 | `bayes-base-rate` | Base-rate Bayes | `25` | **PASS** (`25`, 106.0 tok/s, 2.43s) | **PASS** (`25`, 181.8 tok/s, 2.07s, 188c) | [Trace](https://bobclawblaw.github.io/recipe-harness/logic/qwen4-35b-a3b-exl3-m5/bayes-base-rate/) |
+| 6 | `state-tracking` | Sequential mutation | `23` | **PASS** (`23`, 127.6 tok/s, 5.19s) | **PASS** (`23`, 164.0 tok/s, 3.56s, 478c) | [Trace](https://bobclawblaw.github.io/recipe-harness/logic/qwen4-35b-a3b-exl3-m5/state-tracking/) |
+| 7 | `code-trace` | Control-flow simulation | `68` | **PASS** (`68`, 170.9 tok/s, 2.80s) | **PASS** (`68`, 163.1 tok/s, 4.65s, 520c) | [Trace](https://bobclawblaw.github.io/recipe-harness/logic/qwen4-35b-a3b-exl3-m5/code-trace/) |
+| 8 | `adversarial-pigeonhole` | Worst-case combinatorics | `21` | **PASS** (`21`, 85.2 tok/s, 10.11s) | **PASS** (`21`, 109.3 tok/s, 6.16s, 1,133c) | [Trace](https://bobclawblaw.github.io/recipe-harness/logic/qwen4-35b-a3b-exl3-m5/adversarial-pigeonhole/) |
+| 9 | `modular-crt` | Modular arithmetic (CRT) | `58` | **PASS** (`58`, 176.1 tok/s, 4.69s) | **PASS** (`58`, 177.6 tok/s, 5.83s, 957c) | [Trace](https://bobclawblaw.github.io/recipe-harness/logic/qwen4-35b-a3b-exl3-m5/modular-crt/) |
+| 10 | `dedup-invariant` | Ratio invariant | `100` | **PASS** (`100`, 123.1 tok/s, 2.40s) | **PASS** (`100`, 107.1 tok/s, 3.15s, 202c) | [Trace](https://bobclawblaw.github.io/recipe-harness/logic/qwen4-35b-a3b-exl3-m5/dedup-invariant/) |
 
 ### Speculative Decoding (`RadixArk DFlash2 NAX Q6/Q8` vs Undrafted)
 
-**188.2 tok/s** drafted vs **113.8 tok/s** undrafted (**1.65x** speedup) | **4/4 EXACT** greedy parity | **2.99 tok/round**, 38% accepted (`15.91 ms/round`):
+**216.7 tok/s** drafted vs **116.2 tok/s** undrafted (**1.86x** speedup) | **4/4 EXACT** greedy parity | **2.93 tok/round**, 38% accepted (`13.54 ms/round`):
 
 | Domain | Drafted (tok/s) | Undrafted (tok/s) | Speedup | TTFT | Parity (SHA) |
 | --- | ---: | ---: | ---: | ---: | --- |
-| `prose` | 132.6 | 113.6 | **1.17x** | 0.43 s | **EXACT** (`adb965e43de0`) |
-| `code` | 186.4 | 114.0 | **1.64x** | 0.38 s | **EXACT** (`2cb677e4f62d`) |
-| `structured` | 251.7 | 114.0 | **2.21x** | 0.41 s | **EXACT** (`be2e99c2bfc6`) |
-| `list` | 182.1 | 113.7 | **1.60x** | 0.41 s | **EXACT** (`8549977d34c6`) |
+| `prose` | 155.8 | 116.0 | **1.34x** | 0.43 s | **EXACT** (`1e1eea222204`) |
+| `code` | 210.6 | 116.1 | **1.81x** | 0.38 s | **EXACT** (`7d3e9cfd0053`) |
+| `structured` | 279.0 | 116.4 | **2.40x** | 0.41 s | **EXACT** (`297211ba8e9b`) |
+| `list` | 221.5 | 116.4 | **1.90x** | 0.42 s | **EXACT** (`70d1c9bf0688`) |
 
-### Built-in Vision (`6/6`, `83.3 tok/s`, `4.4 s` total) & Structured / Tools
+### Built-in Vision (`6/6`, `76.0 tok/s`, `3.8 s` total) & Structured / Tools
 
-- **Vision:** **6/6 (100.0%)**: `color-shape` (`red circle`, 108.8 tok/s), `ocr-code` (`CODE-4829`, 19.0 tok/s), `object-count` (`5`, 97.3 tok/s), `spatial-layout` (`triangle`, 86.9 tok/s), `multi-image-compare` (`164`, 58.9 tok/s), `chart-bar-max` (`B`, 100.6 tok/s).
+- **Vision:** **6/6 (100.0%)** (`76.0 tok/s` avg, `3.8 s` total): `color-shape` (`red circle`), `ocr-code` (`CODE-4829`), `object-count` (`5`), `spatial-layout` (`triangle`), `multi-image-compare` (`164`), `chart-bar-max` (`B`).
 - **Structured Output:** **18/18 obey**, **12/12** drafted == plain, bad regex -> HTTP 400.
 - **Tool Calling:** **5/5** tool cases right.
 ### Comparison Across Qwen4-35B-A3B EXL3 Runs on Apple M5 Ultra (`recipe-harness`)
 
 | Target (1x Apple M5 Ultra, Metal 4 NAX + `--vision` + DFlash2) | Logic Off | Logic On | Vision | Speculative (Drafted vs Plain) | Dashboard |
 | --- | ---: | ---: | ---: | --- | --- |
-| **This recipe: `Qwen4-35B-A3B EXL3 4bpw`** | **10/10** (`105.6 t/s`) | **10/10** (`116.3 t/s`) | **6/6** (`83.3 t/s`) | **188.2** vs 113.8 (**1.65x**, 4/4 exact) | [Report](https://bobclawblaw.github.io/recipe-harness/target/qwen4-35b-a3b-exl3-m5/20261207-150929-logic/) |
+| **This recipe: `Qwen4-35B-A3B EXL3 4bpw v2`** | **10/10** (`125.2 t/s`) | **10/10** (`135.7 t/s`) | **6/6** (`76.0 t/s`) | **216.7** vs 116.2 (**1.86x**, 4/4 exact) | [Report](https://bobclawblaw.github.io/recipe-harness/target/qwen4-35b-a3b-exl3-m5/20261208-083844-logic/) |
+| `Qwen4-35B-A3B EXL3 4bpw v1` (previous) | **10/10** (`105.6 t/s`) | **10/10** (`116.3 t/s`) | **6/6** (`83.3 t/s`) | 188.2 vs 113.8 (`1.65x`, 4/4 exact) | [Report](https://bobclawblaw.github.io/recipe-harness/target/qwen4-35b-a3b-exl3-m5/20261207-150929-logic/) |
 | `Qwen4-35B-A3B EXL3 8bpw` | 9/10 (`94.1 t/s`) | **10/10** (`106.9 t/s`) | **6/6** (`64.5 t/s`) | 177.8 vs 108.2 (`1.64x`, 4/4 exact) | [Report](https://bobclawblaw.github.io/recipe-harness/target/qwen4-35b-a3b-exl3-8bpw-m5/20261207-151124-logic/) |
 | `Qwen4-35B-OBLITERATED EXL3 8bpw` | 9/10 (`108.4 t/s`) | **10/10** (`118.5 t/s`) | **6/6** (`80.5 t/s`) | 217.7 vs 107.3 (`2.03x`, 4/4 exact) | [Report](https://bobclawblaw.github.io/recipe-harness/target/qwen4-35b-obliterated-exl3-8bpw-m5/20261207-151337-logic/) |
 | Sibling CUDA recipe: [1x RTX 5090 32 GB](https://github.com/BobClawblaw/qwen4-35b-a3b-exl3-5090) | **10/10** (`367.7 t/s`) | **10/10** (`395.5 t/s`) | **6/6** (`244.4 t/s`) | 292.8 vs 153.2 (`1.91x`, 4/4 exact) | [Report](https://bobclawblaw.github.io/recipe-harness/target/qwen4-35b-a3b-exl3-5090/20261207-072937-logic/) |
